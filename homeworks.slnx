@@ -1,5 +1,7 @@
 <Solution>
   <Project Path="HW1/HW1.csproj" />
   <Project Path="ApprovalService/ApprovalService.csproj" />
+  <Project Path="ApprovalService.Tests/ApprovalService.Tests.csproj" />
   <Project Path="RegistrationCoreService/RegistrationCoreService.csproj" />
+  <Project Path="RegistrationCoreService.Tests/RegistrationCoreService.Tests.csproj" />
 </Solution>
