@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
 using RegistrationCoreService.DTOs;
 using RegistrationCoreService.Models;
 using RegistrationCoreService.Repositories;
@@ -67,6 +69,129 @@ public class UserService(
             "User {UserId} logged in successfully", user.Id);
 
         return ToLoginResponse(user);
+    }
+
+    public async Task<UserResponse> GetOrCreateFromPrincipalAsync(ClaimsPrincipal principal)
+    {
+        var subject = principal.FindFirstValue("sub")
+            ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        var username = principal.FindFirstValue("preferred_username")
+            ?? principal.FindFirstValue(ClaimTypes.Name)
+            ?? principal.FindFirstValue("unique_name");
+        var email = principal.FindFirstValue("email")
+            ?? principal.FindFirstValue(ClaimTypes.Email);
+
+        if (string.IsNullOrWhiteSpace(subject))
+        {
+            throw new UnauthorizedAccessException("The access token does not contain a subject claim.");
+        }
+
+        // Local JWT: sub is the numeric local user id.
+        if (int.TryParse(subject, out var localUserId))
+        {
+            var localUser = await _repository.GetByIdAsync(localUserId)
+                ?? throw new KeyNotFoundException("User not found.");
+
+            return ToUserResponse(localUser);
+        }
+
+        var linkedUser = await _repository.GetByKeycloakSubjectAsync(subject);
+        if (linkedUser is not null)
+        {
+            return ToUserResponse(linkedUser);
+        }
+
+        var emailVerified = principal.FindFirstValue("email_verified") is "true" or "True";
+        var userToLink = emailVerified && !string.IsNullOrWhiteSpace(email)
+            ? await _repository.GetByEmailAsync(email)
+            : null;
+
+        userToLink ??= !string.IsNullOrWhiteSpace(username)
+            ? await _repository.GetByUsernameAsync(username)
+            : null;
+
+        if (userToLink is not null)
+        {
+            userToLink.KeycloakSubject = subject;
+            userToLink.UpdatedAt = DateTime.UtcNow;
+
+            var updated = await _repository.UpdateAsync(userToLink);
+
+            _logger.LogInformation(
+                "Linked Keycloak subject {Subject} to local user {UserId}", subject, updated.Id);
+
+            return ToUserResponse(updated);
+        }
+
+        var resolvedUsername = await ResolveUniqueUsernameAsync(username, subject);
+        var resolvedEmail = await ResolveUniqueEmailAsync(email, resolvedUsername);
+
+        var user = new User
+        {
+            Username = resolvedUsername,
+            Email = resolvedEmail,
+            KeycloakSubject = subject,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+        user.PasswordHash = _passwordHasher.HashPassword(user, Guid.NewGuid().ToString("N"));
+
+        User created;
+        try
+        {
+            created = await _repository.AddAsync(user);
+        }
+        catch (DbUpdateException)
+        {
+            var existing = await _repository.GetByKeycloakSubjectAsync(subject);
+            if (existing is not null)
+            {
+                return ToUserResponse(existing);
+            }
+
+            throw;
+        }
+
+        _logger.LogInformation(
+            "Provisioned local user {UserId} for Keycloak subject {Subject}", created.Id, subject);
+
+        return ToUserResponse(created);
+    }
+
+    private async Task<string> ResolveUniqueUsernameAsync(string? preferredUsername, string subject)
+    {
+        var baseName = string.IsNullOrWhiteSpace(preferredUsername)
+            ? $"kc_{subject[..Math.Min(8, subject.Length)]}"
+            : preferredUsername;
+
+        var candidate = baseName;
+        var suffix = 1;
+
+        while (await _repository.ExistsWithUsernameAsync(candidate))
+        {
+            candidate = $"{baseName}_{suffix++}";
+        }
+
+        return candidate;
+    }
+
+    private async Task<string> ResolveUniqueEmailAsync(string? email, string username)
+    {
+        var candidate = string.IsNullOrWhiteSpace(email) ? $"{username}@keycloak.local" : email;
+        if (!await _repository.ExistsWithEmailAsync(candidate))
+        {
+            return candidate;
+        }
+
+        var fallback = $"{username}@keycloak.local";
+        var suffix = 1;
+
+        while (await _repository.ExistsWithEmailAsync(fallback))
+        {
+            fallback = $"{username}+{suffix++}@keycloak.local";
+        }
+
+        return fallback;
     }
 
     public async Task<IReadOnlyCollection<UserResponse>> GetUsersAsync(FilterUsersRequest filter)

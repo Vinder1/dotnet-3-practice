@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
@@ -172,5 +173,98 @@ public class UserServiceTests
         var deleted = await sut.DeleteAsync(7);
         await Assert.That(deleted).IsTrue();
         await repository.Received(1).DeleteAsync(7);
+    }
+
+    private static ClaimsPrincipal Principal(params Claim[] claims)
+        => new(new ClaimsIdentity(claims, "Test"));
+
+    [Test]
+    public async Task GetOrCreateFromPrincipalAsync_WithLocalNumericSubject_ReturnsExistingUser()
+    {
+        var (sut, repository, _, _) = CreateSut();
+        repository.GetByIdAsync(7).Returns(NewUser());
+
+        var result = await sut.GetOrCreateFromPrincipalAsync(
+            Principal(new Claim(ClaimTypes.NameIdentifier, "7")));
+
+        await Assert.That(result.Id).IsEqualTo(7);
+        await repository.Received(1).GetByIdAsync(7);
+        await repository.DidNotReceive().AddAsync(Arg.Any<User>());
+    }
+
+    [Test]
+    public async Task GetOrCreateFromPrincipalAsync_WhenSubjectIsLinked_ReturnsLinkedUser()
+    {
+        var (sut, repository, _, _) = CreateSut();
+        var linked = NewUser();
+        linked.KeycloakSubject = "kc-subject";
+        repository.GetByKeycloakSubjectAsync("kc-subject").Returns(linked);
+
+        var result = await sut.GetOrCreateFromPrincipalAsync(Principal(
+            new Claim("sub", "kc-subject"),
+            new Claim("preferred_username", "alice"),
+            new Claim("email", "alice@example.com")));
+
+        await Assert.That(result.Id).IsEqualTo(7);
+        await repository.DidNotReceive().AddAsync(Arg.Any<User>());
+    }
+
+    [Test]
+    public async Task GetOrCreateFromPrincipalAsync_WhenVerifiedEmailMatches_LinksExistingUser()
+    {
+        var (sut, repository, _, _) = CreateSut();
+        var existing = NewUser();
+        repository.GetByKeycloakSubjectAsync("kc-subject").Returns((User?)null);
+        repository.GetByEmailAsync("alice@example.com").Returns(existing);
+        repository.UpdateAsync(Arg.Any<User>()).Returns(call => call.Arg<User>());
+
+        var result = await sut.GetOrCreateFromPrincipalAsync(Principal(
+            new Claim("sub", "kc-subject"),
+            new Claim("email", "alice@example.com"),
+            new Claim("email_verified", "true"),
+            new Claim("preferred_username", "alice")));
+
+        await Assert.That(result.Id).IsEqualTo(7);
+        await repository.Received(1).UpdateAsync(
+            Arg.Is<User>(u => u.KeycloakSubject == "kc-subject"));
+        await repository.DidNotReceive().AddAsync(Arg.Any<User>());
+    }
+
+    [Test]
+    public async Task GetOrCreateFromPrincipalAsync_WhenNoMatch_ProvisionsLocalUser()
+    {
+        var (sut, repository, _, hasher) = CreateSut();
+        repository.GetByKeycloakSubjectAsync("kc-subject").Returns((User?)null);
+        repository.GetByEmailAsync("alice@example.com").Returns((User?)null);
+        repository.GetByUsernameAsync("alice").Returns((User?)null);
+        repository.AddAsync(Arg.Any<User>()).Returns(call =>
+        {
+            var user = call.Arg<User>();
+            user.Id = 42;
+            return user;
+        });
+
+        var result = await sut.GetOrCreateFromPrincipalAsync(Principal(
+            new Claim("sub", "kc-subject"),
+            new Claim("email", "alice@example.com"),
+            new Claim("email_verified", "true"),
+            new Claim("preferred_username", "alice")));
+
+        await Assert.That(result.Id).IsEqualTo(42);
+        await Assert.That(result.Username).IsEqualTo("alice");
+        await Assert.That(result.Email).IsEqualTo("alice@example.com");
+        await repository.Received(1).AddAsync(
+            Arg.Is<User>(u => u.KeycloakSubject == "kc-subject" && u.Username == "alice"));
+        hasher.Received(1).HashPassword(Arg.Any<User>(), Arg.Any<string>());
+    }
+
+    [Test]
+    public async Task GetOrCreateFromPrincipalAsync_WithoutSubject_ThrowsUnauthorized()
+    {
+        var (sut, _, _, _) = CreateSut();
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            sut.GetOrCreateFromPrincipalAsync(
+                Principal(new Claim("preferred_username", "alice"))));
     }
 }

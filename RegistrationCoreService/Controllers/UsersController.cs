@@ -10,6 +10,10 @@ namespace RegistrationCoreService.Controllers;
 [Authorize]
 public class UsersController(IUserService userService) : ControllerBase
 {
+    [HttpPost("me")]
+    public async Task<IActionResult> GetOrCreateCurrent()
+        => Ok(await userService.GetOrCreateFromPrincipalAsync(User));
+
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] FilterUsersRequest filter)
         => Ok(await userService.GetUsersAsync(filter));

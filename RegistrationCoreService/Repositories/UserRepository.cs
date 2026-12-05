@@ -59,6 +59,21 @@ public class UserRepository(AppDbContext context, ILogger<UserRepository> logger
         return _context.Users.FirstOrDefaultAsync(u => u.Username == usernameOrEmail || u.Email == usernameOrEmail);
     }
 
+    public Task<User?> GetByUsernameAsync(string username)
+    {
+        return _context.Users.FirstOrDefaultAsync(u => u.Username == username);
+    }
+
+    public Task<User?> GetByEmailAsync(string email)
+    {
+        return _context.Users.FirstOrDefaultAsync(u => u.Email == email);
+    }
+
+    public Task<User?> GetByKeycloakSubjectAsync(string keycloakSubject)
+    {
+        return _context.Users.FirstOrDefaultAsync(u => u.KeycloakSubject == keycloakSubject);
+    }
+
     public async Task<User> AddAsync(User user)
     {
         _context.Users.Add(user);

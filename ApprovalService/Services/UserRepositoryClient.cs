@@ -10,41 +10,68 @@ public class UserRepositoryClient(HttpClient httpClient, ILogger<UserRepositoryC
     private readonly HttpClient _httpClient = httpClient;
     private readonly ILogger<UserRepositoryClient> _logger = logger;
 
-    public async Task<User?> GetUserAsync(
+    public Task<User?> GetUserAsync(
         int userId,
         string accessToken,
         CancellationToken cancellationToken = default)
     {
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Get, $"/api/users/{userId}");
-        httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        return SendAsync(
+            new HttpRequestMessage(HttpMethod.Get, $"/api/users/{userId}"),
+            accessToken,
+            $"user {userId}",
+            cancellationToken);
+    }
 
-        HttpResponseMessage response;
-        try
-        {
-            response = await _httpClient.SendAsync(httpRequest, cancellationToken);
-        }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
-        {
-            _logger.LogError(exception, "Users service is unreachable while resolving user {UserId}", userId);
-            throw new MicroServiceUnavailableException("Users service is unavailable.", exception);
-        }
+    public Task<User?> GetCurrentUserAsync(
+        string accessToken,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync(
+            new HttpRequestMessage(HttpMethod.Post, "/api/users/me"),
+            accessToken,
+            "current user",
+            cancellationToken);
+    }
 
-        if (response.StatusCode == HttpStatusCode.NotFound)
+    private async Task<User?> SendAsync(
+        HttpRequestMessage httpRequest,
+        string accessToken,
+        string description,
+        CancellationToken cancellationToken)
+    {
+        using (httpRequest)
         {
-            _logger.LogWarning("User {UserId} was not found in the users service", userId);
-            return null;
-        }
+            httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
 
-        if (!response.IsSuccessStatusCode)
-        {
-            _logger.LogError(
-                "Users service returned status {StatusCode} while resolving user {UserId}",
-                (int)response.StatusCode,
-                userId);
-            throw new MicroServiceUnavailableException(
-                $"Users service returned status code {(int)response.StatusCode}.");
-        }
+            HttpResponseMessage response;
+            try
+            {
+                response = await _httpClient.SendAsync(httpRequest, cancellationToken);
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+            {
+                _logger.LogError(
+                    exception, "Users service is unreachable while resolving {Description}", description);
+                throw new MicroServiceUnavailableException("Users service is unavailable.", exception);
+            }
 
-        return await response.Content.ReadFromJsonAsync<User>(cancellationToken);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                _logger.LogWarning("{Description} was not found in the users service", description);
+                return null;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogError(
+                    "Users service returned status {StatusCode} while resolving {Description}",
+                    (int)response.StatusCode,
+                    description);
+                throw new MicroServiceUnavailableException(
+                    $"Users service returned status code {(int)response.StatusCode}.");
+            }
+
+            return await response.Content.ReadFromJsonAsync<User>(cancellationToken);
+        }
     }
 }

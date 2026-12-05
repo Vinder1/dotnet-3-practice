@@ -8,4 +8,8 @@ public interface IUserRepositoryClient
         int userId,
         string accessToken,
         CancellationToken cancellationToken = default);
+
+    Task<User?> GetCurrentUserAsync(
+        string accessToken,
+        CancellationToken cancellationToken = default);
 }

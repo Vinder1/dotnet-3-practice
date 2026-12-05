@@ -4,8 +4,12 @@ namespace ApprovalService.Extensions;
 
 public static class SwaggerExtension
 {
+    private const string KeycloakSchemeName = "Keycloak";
+
     public static void AddCustomSwagger(this WebApplicationBuilder builder)
     {
+        var keycloakAuthority = GetKeycloakAuthority(builder.Configuration);
+
         builder.Services.AddEndpointsApiExplorer();
         builder.Services.AddSwaggerGen(options =>
         {
@@ -23,11 +27,22 @@ public static class SwaggerExtension
             {
                 [new OpenApiSecuritySchemeReference("Bearer", document)] = []
             });
+
+            if (keycloakAuthority is not null)
+            {
+                options.AddSecurityDefinition(KeycloakSchemeName, CreateOAuth2Scheme(keycloakAuthority));
+                options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+                {
+                    [new OpenApiSecuritySchemeReference(KeycloakSchemeName, document)] = []
+                });
+            }
         });
     }
 
     public static void AddCustomScalar(this WebApplicationBuilder builder)
     {
+        var keycloakAuthority = GetKeycloakAuthority(builder.Configuration);
+
         builder.Services.AddOpenApi(options =>
         {
             options.AddDocumentTransformer((document, _, _) =>
@@ -46,16 +61,64 @@ public static class SwaggerExtension
                     }
                 };
 
-                document.Security =
-                [
-                    new OpenApiSecurityRequirement
+                if (keycloakAuthority is not null)
+                {
+                    document.Components.SecuritySchemes[KeycloakSchemeName] =
+                        CreateOAuth2Scheme(keycloakAuthority);
+                }
+
+                var security = new List<OpenApiSecurityRequirement>
+                {
+                    new()
                     {
                         [new OpenApiSecuritySchemeReference("Bearer", document)] = []
                     }
-                ];
+                };
+
+                if (keycloakAuthority is not null)
+                {
+                    security.Add(new OpenApiSecurityRequirement
+                    {
+                        [new OpenApiSecuritySchemeReference(KeycloakSchemeName, document)] = []
+                    });
+                }
+
+                document.Security = security;
 
                 return Task.CompletedTask;
             });
         });
+    }
+
+    public static string? GetKeycloakAuthority(IConfiguration configuration)
+    {
+        var authority = configuration["Keycloak:Authority"]?.TrimEnd('/');
+
+        return configuration.GetValue("Keycloak:Enabled", false) && !string.IsNullOrWhiteSpace(authority)
+            ? authority
+            : null;
+    }
+
+    private static OpenApiSecurityScheme CreateOAuth2Scheme(string authority)
+    {
+        return new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.OAuth2,
+            Description = "Keycloak (Authorization Code + PKCE)",
+            Flows = new OpenApiOAuthFlows
+            {
+                AuthorizationCode = new OpenApiOAuthFlow
+                {
+                    AuthorizationUrl = new Uri($"{authority}/protocol/openid-connect/auth"),
+                    TokenUrl = new Uri($"{authority}/protocol/openid-connect/token"),
+                    Scopes = new Dictionary<string, string>
+                    {
+                        ["openid"] = "OpenID Connect",
+                        ["profile"] = "User profile",
+                        ["email"] = "Email address"
+                    }
+                }
+            }
+        };
     }
 }

@@ -81,10 +81,30 @@ if (app.Environment.IsDevelopment())
     {
         options.SwaggerEndpoint("/swagger/v1/swagger.json", "Registration Core Service API v1");
         options.RoutePrefix = "swagger";
+        options.OAuthClientId(builder.Configuration["Keycloak:SwaggerClientId"] ?? "dotnet-practice-swagger");
+        options.OAuthUsePkce();
+        options.OAuthScopes("openid", "profile", "email");
     });
 
     app.MapOpenApi();
-    app.MapScalarApiReference(options => options.WithTitle("Registration Core Service API"));
+    app.MapScalarApiReference(options =>
+    {
+        options.WithTitle("Registration Core Service API");
+
+        var keycloakAuthority = SwaggerExtension.GetKeycloakAuthority(builder.Configuration);
+        if (keycloakAuthority is not null)
+        {
+            options.AddAuthorizationCodeFlow("Keycloak", flow =>
+            {
+                flow.ClientId = builder.Configuration["Keycloak:SwaggerClientId"] ?? "dotnet-practice-swagger";
+                flow.AuthorizationUrl = $"{keycloakAuthority}/protocol/openid-connect/auth";
+                flow.TokenUrl = $"{keycloakAuthority}/protocol/openid-connect/token";
+                flow.Pkce = Pkce.Sha256;
+                flow.SelectedScopes = new[] { "openid", "profile", "email" };
+                flow.RedirectUri = builder.Configuration["Keycloak:ScalarRedirectUri"];
+            });
+        }
+    });
 
     app.MapGet("/", () => Results.Redirect("/scalar"));
 }

@@ -10,6 +10,16 @@
     "Audience": "RegistrationCoreService",
     "ExpiresInMinutes": 60
   },
+  "Keycloak": {
+    "Enabled": true,
+    "Authority": "http://localhost:8090/realms/dotnet-practice",
+    "MetadataAddress": "",
+    "Audience": "registration-core-api",
+    "ValidIssuers": [],
+    "RequireHttpsMetadata": false,
+    "SwaggerClientId": "dotnet-practice-swagger",
+    "ScalarRedirectUri": "http://localhost:5047/scalar/"
+  },
   "ApprovalService": {
     "BaseUrl": "http://localhost:5048"
   },
