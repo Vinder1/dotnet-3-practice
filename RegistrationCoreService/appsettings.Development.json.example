@@ -1,0 +1,24 @@
+# Скопируйте в appsettings.Development.json и измените под своё окружение.
+{
+  "AllowedHosts": "*",
+  "ConnectionStrings": {
+    "DefaultConnection": "Host=localhost;Port=5432;Database=hw2db;Username=postgres;Password=postgres"
+  },
+  "Jwt": {
+    "Key": "dev-only-secret-key-change-me-at-least-32-chars",
+    "Issuer": "RegistrationCoreService",
+    "Audience": "RegistrationCoreService",
+    "ExpiresInMinutes": 60
+  },
+  "ApprovalService": {
+    "BaseUrl": "http://localhost:5048"
+  },
+  "OpenSearch": {
+    "Enabled": false,
+    "NodeUris": [ "http://localhost:9200" ]
+  },
+  "Ollama": {
+    "BaseUrl": "http://localhost:11434",
+    "Model": "qwen3.5:9b"
+  }
+}

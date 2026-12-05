@@ -26,7 +26,10 @@ builder.Services.AddScoped<IApprovalRequestService, ApprovalRequestService>();
 
 builder.Services.AddHttpClient<IUserRepositoryClient, UserRepositoryClient>(client =>
 {
-    client.BaseAddress = new Uri(builder.Configuration["UsersService:BaseUrl"] ?? throw new Exception("UsersService:BaseUrl not configured"));
+    var baseUrl = builder.Configuration["UsersService:BaseUrl"]
+        ?? throw new InvalidOperationException("UsersService:BaseUrl is not configured.");
+
+    client.BaseAddress = new Uri(baseUrl);
     client.Timeout = TimeSpan.FromSeconds(10);
 });
 
@@ -61,23 +64,23 @@ app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
 {
-    // swagger
     app.UseSwagger();
     app.UseSwaggerUI(options =>
     {
         options.SwaggerEndpoint("/swagger/v1/swagger.json", "Approval Service API v1");
         options.RoutePrefix = "swagger";
     });
-    // scalar
+
     app.MapOpenApi();
-    app.MapScalarApiReference(options =>
-    {
-        options.WithTitle("Approval Service API Documentation");
-        options.WithTheme(ScalarTheme.Default);
-    });
+    app.MapScalarApiReference(options => options.WithTitle("Approval Service API"));
+
+    app.MapGet("/", () => Results.Redirect("/scalar"));
+}
+else
+{
+    app.MapGet("/", () => Results.Ok(new { service = "ApprovalService", status = "ok" }));
 }
 
 app.MapApprovalRequestEndpoints();
-app.MapGet("/", () => Results.Redirect("/scalar"));
 
 app.Run();

@@ -25,10 +25,15 @@ public class ApprovalRequestServiceTests
 
     private static ApprovalRequest PendingRequest(int requesterId = 10) => new()
     {
-        Id = 15, Title = "Purchase laptop", Description = "For development",
-        Status = ApprovalStatus.Pending, RequesterUserId = requesterId,
-        RequesterUsername = "requester", RequesterEmail = "requester@example.com",
-        CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+        Id = 15,
+        Title = "Purchase laptop",
+        Description = "For development",
+        Status = ApprovalStatus.Pending,
+        RequesterUserId = requesterId,
+        RequesterUsername = "requester",
+        RequesterEmail = "requester@example.com",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
     };
 
     [Test]

@@ -19,7 +19,7 @@ public static class ApprovalRequestEndpoints
         {
             var created = await approvalRequestService.CreateAsync(
                 httpContext.User.GetUserId(),
-                GetBearerToken(httpContext),
+                httpContext.GetBearerToken(),
                 request);
 
             return Results.Created($"/api/approval-requests/{created.Id}", created);
@@ -40,7 +40,8 @@ public static class ApprovalRequestEndpoints
         .Produces<IReadOnlyCollection<ApprovalRequestResponse>>()
         .ProducesValidationProblem();
 
-        group.MapGet("/{id}", async(int id,
+        group.MapGet("/{id}", async (
+            int id,
             IApprovalRequestService approvalRequestService) =>
         {
             return Results.Ok(await approvalRequestService.GetByIdAsync(id));
@@ -49,7 +50,8 @@ public static class ApprovalRequestEndpoints
         .Produces<ApprovalRequestResponse>()
         .Produces(StatusCodes.Status404NotFound);
 
-        group.MapPut("/{id}", async (int id,
+        group.MapPut("/{id}", async (
+            int id,
             UpdateApprovalRequest request,
             HttpContext httpContext,
             IApprovalRequestService approvalRequestService) =>
@@ -64,7 +66,8 @@ public static class ApprovalRequestEndpoints
         .Produces(StatusCodes.Status404NotFound)
         .Produces(StatusCodes.Status409Conflict);
 
-        group.MapPost("/{id}/approve", async (int id,
+        group.MapPost("/{id}/approve", async (
+            int id,
             DecisionRequest request,
             HttpContext httpContext,
             IApprovalRequestService approvalRequestService) =>
@@ -78,13 +81,14 @@ public static class ApprovalRequestEndpoints
         .Produces(StatusCodes.Status404NotFound)
         .Produces(StatusCodes.Status409Conflict);
 
-        group.MapPost("/{id}/reject", async (int id,
+        group.MapPost("/{id}/reject", async (
+            int id,
             DecisionRequest request,
             HttpContext httpContext,
             IApprovalRequestService approvalRequestService) =>
         {
             var rejected = await approvalRequestService.RejectAsync(id, httpContext.User.GetUserId(), request);
-            return TypedResults.Ok(rejected);
+            return Results.Ok(rejected);
         })
         .WithName("RejectApprovalRequest")
         .Produces<ApprovalRequestResponse>()
@@ -92,7 +96,8 @@ public static class ApprovalRequestEndpoints
         .Produces(StatusCodes.Status404NotFound)
         .Produces(StatusCodes.Status409Conflict);
 
-        group.MapDelete("/{id}", async (int id,
+        group.MapDelete("/{id}", async (
+            int id,
             HttpContext httpContext,
             IApprovalRequestService approvalRequestService) =>
         {
@@ -105,13 +110,5 @@ public static class ApprovalRequestEndpoints
         .Produces(StatusCodes.Status404NotFound);
 
         return app;
-    }
-
-    private static string GetBearerToken(HttpContext httpContext)
-    {
-        var header = httpContext.Request.Headers.Authorization.ToString();
-        return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-            ? header["Bearer ".Length..]
-            : header;
     }
 }

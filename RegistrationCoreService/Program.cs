@@ -1,13 +1,13 @@
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using OllamaSharp;
 using RegistrationCoreService.Extensions;
 using RegistrationCoreService.Middlewares;
 using RegistrationCoreService.Models;
 using RegistrationCoreService.Repositories;
 using RegistrationCoreService.Services;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
-using OllamaSharp;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -33,12 +33,16 @@ builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 
 builder.Services.AddHttpClient<IApprovalServiceClient, ApprovalServiceClient>(client =>
 {
-    client.BaseAddress = new Uri(builder.Configuration["ApprovalService:BaseUrl"] ?? throw new Exception("ApprovalService:BaseUrl not configured"));
-    client.Timeout = TimeSpan.FromSeconds(10);
-}); 
+    var baseUrl = builder.Configuration["ApprovalService:BaseUrl"]
+        ?? throw new InvalidOperationException("ApprovalService:BaseUrl is not configured.");
 
-var ollamaUri = new Uri("http://localhost:11434");
-var defaultModel = "qwen3.5:9b";
+    client.BaseAddress = new Uri(baseUrl);
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
+
+var ollama = builder.Configuration.GetSection("Ollama");
+var ollamaUri = new Uri(ollama["BaseUrl"] ?? "http://localhost:11434");
+var defaultModel = ollama["Model"] ?? "qwen3.5:9b";
 builder.Services.AddChatClient(new OllamaApiClient(ollamaUri, defaultModel));
 
 builder.AddCustomAuthentication();
@@ -72,23 +76,23 @@ app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
 {
-    // swagger
     app.UseSwagger();
     app.UseSwaggerUI(options =>
     {
-        options.SwaggerEndpoint("/swagger/v1/swagger.json", "My API v1");
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "Registration Core Service API v1");
         options.RoutePrefix = "swagger";
     });
-    // scalar
+
     app.MapOpenApi();
-    app.MapScalarApiReference(options =>
-    {
-        options.WithTitle("My API Documentation");
-        options.WithTheme(ScalarTheme.Default);
-    });
+    app.MapScalarApiReference(options => options.WithTitle("Registration Core Service API"));
+
+    app.MapGet("/", () => Results.Redirect("/scalar"));
+}
+else
+{
+    app.MapGet("/", () => Results.Ok(new { service = "RegistrationCoreService", status = "ok" }));
 }
 
 app.MapControllers();
-app.MapGet("/", () => Results.Redirect("/scalar"));
 
 app.Run();

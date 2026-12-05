@@ -1,7 +1,8 @@
-using RegistrationCoreService.DTOs;
-using RegistrationCoreService.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using RegistrationCoreService.DTOs;
+using RegistrationCoreService.Extensions;
+using RegistrationCoreService.Services;
 
 namespace RegistrationCoreService.Controllers;
 
@@ -22,7 +23,7 @@ public class ApprovalRequestsController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Create([FromBody] CreateApprovalRequest request)
     {
-        var result = await _approvalServiceClient.CreateAsync(GetAccessToken(), request);
+        var result = await _approvalServiceClient.CreateAsync(HttpContext.GetBearerToken(), request);
         if (!result.IsSuccess)
         {
             return ToErrorResult(result);
@@ -35,7 +36,7 @@ public class ApprovalRequestsController(
     [ProducesResponseType(typeof(IReadOnlyCollection<ApprovalRequestResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll([FromQuery] FilterApprovalRequestsRequest filter)
     {
-        var result = await _approvalServiceClient.GetAsync(GetAccessToken(), filter);
+        var result = await _approvalServiceClient.GetAsync(HttpContext.GetBearerToken(), filter);
         return result.IsSuccess ? Ok(result.Value) : ToErrorResult(result);
     }
 
@@ -44,7 +45,7 @@ public class ApprovalRequestsController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(int id)
     {
-        var result = await _approvalServiceClient.GetByIdAsync(GetAccessToken(), id);
+        var result = await _approvalServiceClient.GetByIdAsync(HttpContext.GetBearerToken(), id);
         return result.IsSuccess ? Ok(result.Value) : ToErrorResult(result);
     }
 
@@ -56,7 +57,7 @@ public class ApprovalRequestsController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateApprovalRequest request)
     {
-        var result = await _approvalServiceClient.UpdateAsync(GetAccessToken(), id, request);
+        var result = await _approvalServiceClient.UpdateAsync(HttpContext.GetBearerToken(), id, request);
         return result.IsSuccess ? Ok(result.Value) : ToErrorResult(result);
     }
 
@@ -67,7 +68,7 @@ public class ApprovalRequestsController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Approve(int id, [FromBody] DecisionRequest request)
     {
-        var result = await _approvalServiceClient.ApproveAsync(GetAccessToken(), id, request);
+        var result = await _approvalServiceClient.ApproveAsync(HttpContext.GetBearerToken(), id, request);
         return result.IsSuccess ? Ok(result.Value) : ToErrorResult(result);
     }
 
@@ -78,7 +79,7 @@ public class ApprovalRequestsController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Reject(int id, [FromBody] DecisionRequest request)
     {
-        var result = await _approvalServiceClient.RejectAsync(GetAccessToken(), id, request);
+        var result = await _approvalServiceClient.RejectAsync(HttpContext.GetBearerToken(), id, request);
         return result.IsSuccess ? Ok(result.Value) : ToErrorResult(result);
     }
 
@@ -88,7 +89,7 @@ public class ApprovalRequestsController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(int id)
     {
-        var result = await _approvalServiceClient.DeleteAsync(GetAccessToken(), id);
+        var result = await _approvalServiceClient.DeleteAsync(HttpContext.GetBearerToken(), id);
         return result.IsSuccess ? NoContent() : ToErrorResult(result);
     }
 
@@ -115,13 +116,5 @@ public class ApprovalRequestsController(
             Content = result.ErrorBody,
             ContentType = "application/json"
         };
-    }
-
-    private string GetAccessToken()
-    {
-        var header = Request.Headers.Authorization.ToString();
-        return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-            ? header["Bearer ".Length..]
-            : header;
     }
 }

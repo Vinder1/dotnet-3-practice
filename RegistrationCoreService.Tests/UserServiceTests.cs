@@ -27,8 +27,12 @@ public class UserServiceTests
 
     private static User NewUser(int id = 7) => new()
     {
-        Id = id, Username = "alice", Email = "alice@example.com",
-        PasswordHash = "hashed-password", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+        Id = id,
+        Username = "alice",
+        Email = "alice@example.com",
+        PasswordHash = "hashed-password",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
     };
 
     [Test]

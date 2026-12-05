@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.OpenApi;
 
 namespace ApprovalService.Extensions;
@@ -10,14 +9,14 @@ public static class SwaggerExtension
         builder.Services.AddEndpointsApiExplorer();
         builder.Services.AddSwaggerGen(options =>
         {
-            options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme()
+            options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
             {
-                Name = "Swagger",
-                Description = "Put your token here",
+                Name = "Authorization",
+                Description = "JWT access token in the format: Bearer {your_token}",
                 Type = SecuritySchemeType.Http,
-                Scheme = "Bearer",
+                Scheme = "bearer",
                 BearerFormat = "JWT",
-                In = ParameterLocation.Header,
+                In = ParameterLocation.Header
             });
 
             options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
@@ -27,12 +26,11 @@ public static class SwaggerExtension
         });
     }
 
-    /// Modern swagger replacement
     public static void AddCustomScalar(this WebApplicationBuilder builder)
     {
         builder.Services.AddOpenApi(options =>
         {
-            options.AddDocumentTransformer((document, context, cancellationToken) =>
+            options.AddDocumentTransformer((document, _, _) =>
             {
                 document.Components ??= new();
 
@@ -42,15 +40,16 @@ public static class SwaggerExtension
                     {
                         Type = SecuritySchemeType.Http,
                         Scheme = "bearer",
-                        BearerFormat = "Json Web Token",
+                        BearerFormat = "JWT",
                         In = ParameterLocation.Header,
-                        Description = "Введите JWT токен в формате: Bearer {ваш_токен}"
+                        Description = "JWT access token in the format: Bearer {your_token}"
                     }
                 };
 
                 document.Security =
                 [
-                    new () {
+                    new OpenApiSecurityRequirement
+                    {
                         [new OpenApiSecuritySchemeReference("Bearer", document)] = []
                     }
                 ];
